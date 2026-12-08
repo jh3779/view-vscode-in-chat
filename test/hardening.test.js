@@ -102,6 +102,21 @@ test('[#3] prototype 이름을 요청 종류로 써도 거부하고 서버는 �
   }
 });
 
+// 아래 두 건은 개별 방어가 없는 지점을 일부러 건드려 입구 울타리를 검사한다.
+// 상태 코드를 500 으로 고정하지 않는다 — 나중에 400 으로 다듬어도 통과해야 한다.
+test('[#3] 동기 처리 중 예외가 나도 그 요청만 실패한다', async () => {
+  const line = await rawGet('//['); // new URL 이 던진다
+  assert.match(line, /^HTTP\/1\.1 [45]\d\d/, `오류 응답이 와야 한다 (받은 값: ${line})`);
+  assert.ok(await serverAlive(), '요청 이후 서버가 죽었다');
+});
+
+test('[#3] async 처리 중 예외가 나도 그 요청만 실패한다', async () => {
+  // 'null' 본문은 body.secret 에서 던진다. 울타리가 없으면 응답이 오지 않으므로 시간 제한을 둔다.
+  const r = await fetch(`${base}/send`, { method: 'POST', body: 'null', signal: AbortSignal.timeout(3000) });
+  assert.ok(r.status >= 400, `오류 응답이 와야 한다 (받은 값: ${r.status})`);
+  assert.ok(await serverAlive(), '요청 이후 서버가 죽었다');
+});
+
 test('[#4] 참가자 목록에 쓰기 자격이 들어가지 않는다', async () => {
   const a = await connect('alice');
   const b = await connect('bob');
@@ -178,4 +193,22 @@ test('[#4] 연결이 끊기면 그 자격도 쓸 수 없다', async () => {
     401,
     '끊긴 연결의 자격은 더는 통하면 안 된다',
   );
+});
+
+// 방 전체 연결을 끊으므로 마지막에 둔다.
+test('[#4] 비밀번호를 바꾸면 이전 자격은 쓸 수 없다', async () => {
+  const c = await connect('ivan');
+  const { secret } = c.welcome;
+  assert.equal((await send({ secret, type: 'chat', text: '바꾸기 전' })).status, 200);
+
+  server.setPassword('새-비밀번호');
+  try {
+    assert.equal(
+      (await send({ secret, type: 'chat', text: '바꾼 뒤' })).status,
+      401,
+      '비밀번호를 바꾸기 전의 자격은 통하면 안 된다',
+    );
+  } finally {
+    server.setPassword('');
+  }
 });
