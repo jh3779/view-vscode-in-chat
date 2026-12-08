@@ -448,12 +448,6 @@ const server = http.createServer((req, res) => {
   }
 });
 
-// 헤더가 깨진 요청 등 Node 가 직접 올리는 오류. 기본 동작은 소켓만 끊는 것이라
-// 치명적이지 않지만, 조용히 사라지지 않도록 남긴다.
-server.on('clientError', (err, socket) => {
-  if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
-});
-
 function listen(port, host, attempts) {
   return new Promise((resolve, reject) => {
     const onError = (err) => {
